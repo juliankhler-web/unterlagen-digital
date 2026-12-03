@@ -4,7 +4,7 @@
    Fotos, PDFs und gelesene Texte bleiben nur im Arbeitsspeicher, bis "Fertig" getippt wird. */
 
 // Bei jeder Änderung: hier UND in sw.js die Versionsnummer erhöhen.
-const APP_VERSION = '2.2';
+const APP_VERSION = '2.3';
 const APP_STAND = '03.12.2026';
 const STORE_KEY = 'bfm-unterlagen-v1';
 
@@ -166,8 +166,13 @@ function fileBase(jahr, bez) {
   const p = cfg.profile;
   return `TNB_${clean(jahr)}_${clean(bez)}_${clean(p.nachname)}${clean(p.nr)}_${clean(p.vorname)}`;
 }
-function fill(t, v) { return String(t || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)); }
-function profileOk() { const p = cfg.profile; return p.vorname && p.nachname && p.nr && p.direktion; }
+function fill(t, v) {
+  let out = String(t || '').replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+  // Ohne Nummer: ", Nr." am Zeilenende weglassen
+  if ('nr' in v && !String(v.nr || '').trim()) out = out.replace(/,?[ \t]*Nr\.[ \t]*(?=\r?\n|$)/gm, '');
+  return out;
+}
+function profileOk() { const p = cfg.profile; return p.vorname && p.nachname && p.direktion; } // Nr. ist freiwillig
 const validEmail = (e) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(e || '').trim());
 
 let toastT = null;
@@ -250,7 +255,7 @@ function profileFields() {
   return `
   <label class="field"><span>Vorname</span><input id="pf-vorname" autocomplete="given-name" value="${esc(p.vorname)}" placeholder="Maximilian"></label>
   <label class="field"><span>Nachname</span><input id="pf-nachname" autocomplete="family-name" value="${esc(p.nachname)}" placeholder="Mustermann"></label>
-  <label class="field"><span>Nr.</span><input id="pf-nr" inputmode="numeric" autocomplete="off" value="${esc(p.nr)}" placeholder="9"></label>
+  <label class="field"><span>Nr. <i>(falls vorhanden – sonst leer lassen)</i></span><input id="pf-nr" inputmode="numeric" autocomplete="off" value="${esc(p.nr)}" placeholder="9"></label>
   <div class="field"><span>Zuständige Direktion</span>
     <div class="seg" id="pf-dir">
       <button type="button" data-d="nord" class="${p.direktion === 'nord' ? 'on' : ''}">Nord</button>
@@ -261,7 +266,7 @@ function profileFields() {
 function bindProfile(root) {
   const upd = () => {
     const p = cfg.profile;
-    const t = { vorname: p.vorname || 'Vorname', nachname: p.nachname || 'Nachname', nr: p.nr || 'Nr' };
+    const t = { vorname: p.vorname || 'Vorname', nachname: p.nachname || 'Nachname', nr: p.nr || '' };
     $('#pf-prev', root).textContent = `TNB_2026_RS Fortbildung_${clean(t.nachname)}${clean(t.nr)}_${clean(t.vorname)}.pdf`;
   };
   ['vorname', 'nachname', 'nr'].forEach((k) => {
@@ -327,7 +332,6 @@ function profileError() {
   const p = cfg.profile;
   if (!p.vorname) return 'Bitte deinen Vornamen eintragen.';
   if (!p.nachname) return 'Bitte deinen Nachnamen eintragen.';
-  if (!p.nr) return 'Bitte deine Nummer eintragen.';
   if (!p.direktion) return 'Bitte deine Direktion wählen.';
   return '';
 }

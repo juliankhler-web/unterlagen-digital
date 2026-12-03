@@ -1,7 +1,7 @@
 # Unterlagen digital
 
 Bescheinigungen fotografieren oder als PDF einfügen, automatisch benennen
-(`TNB_Jahr_Name der Bescheinigung_NachnameNummer_Vorname.pdf`, z. B. `TNB_2026_RS Fortbildung_Mustermann9_Maximilian.pdf`) und per eigenem Mail-Programm
+(`TNB_Jahr_Name der Bescheinigung_NachnameNummer_Vorname.pdf`, z. B. `TNB_2026_RS Fortbildung_Mustermann9_Maximilian.pdf`; ohne Nummer `..._Mustermann_Maximilian.pdf`) und per eigenem Mail-Programm
 an GL 13, die zuständige Direktion und den Teamleiter schicken. Außerdem: „Nur melden“
 ohne Dokument (z. B. Maschinistenfortbildung, Teamleitersitzung).
 
