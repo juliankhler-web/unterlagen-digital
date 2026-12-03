@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Sicherheitsregel: Die App darf nur Dateien vom eigenen Server laden und nichts an fremde Adressen schicken. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="theme-color" content="#1d2a44">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Unterlagen">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>Unterlagen digital</title>
+</head>
+<body>
+<header id="bar">
+  <button id="back" class="icon" aria-label="Zurück" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1 id="title">Unterlagen digital</h1>
+  <button id="gear" class="icon" aria-label="Einstellungen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
+</header>
+
+<main id="view"></main>
+
+<div id="editor" hidden>
+  <div class="ed-top">
+    <button id="ed-cancel" class="txtbtn">Abbrechen</button>
+    <span>Zuschneiden</span>
+    <button id="ed-ok" class="txtbtn strong">Fertig</button>
+  </div>
+  <div id="ed-stage"><canvas id="ed-canvas"></canvas><div id="ed-busy" hidden>Einen Moment …</div></div>
+  <p class="ed-hint">Die vier Punkte auf die Ecken des Blattes ziehen.</p>
+  <div class="ed-tools">
+    <button id="ed-rot">Drehen</button>
+    <button id="ed-full">Ganzes Bild</button>
+    <button id="ed-auto">Blatt suchen</button>
+  </div>
+  <div class="seg dark" id="ed-mode">
+    <button type="button" data-m="dok">Dokument</button>
+    <button type="button" data-m="farbe">Farbe</button>
+    <button type="button" data-m="original">Original</button>
+  </div>
+</div>
+
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="gal" accept="image/*" multiple hidden>
+<input type="file" id="pdfin" accept="application/pdf,.pdf" hidden>
+<div id="toast" role="status" hidden></div>
+
+<script src="pdf.js"></script>
+<script src="scan.js"></script>
+<script src="erkennung.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
