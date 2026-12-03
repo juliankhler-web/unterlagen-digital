@@ -4,7 +4,7 @@
    Fotos, PDFs und gelesene Texte bleiben nur im Arbeitsspeicher, bis "Fertig" getippt wird. */
 
 // Bei jeder Änderung: hier UND in sw.js die Versionsnummer erhöhen.
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const APP_STAND = '03.12.2026';
 const STORE_KEY = 'bfm-unterlagen-v1';
 
@@ -26,13 +26,13 @@ const ICON = {
 };
 
 /* ---------------- Vorgaben ---------------- */
-const TEXT_DOK = 'Hallo,\n\nich war am {datum} bei der Fortbildung „{bezeichnung}“. Die Bescheinigung hängt an.\n\nViele Grüße\n{vorname} {nachname}';
+const TEXT_DOK = 'Hallo,\n\nich war am {datum} bei der Fortbildung „{bezeichnung}“. Die Bescheinigung hängt an.\n\nViele Grüße\n{vorname} {nachname}, Nr. {nr}';
 
 // "Sitzung": der Kollege trägt selbst ein, welche (Vorschläge antippbar)
 const SITZUNG = () => ({
   name: 'Sitzung', ohneDok: true, fahrzeug: false, bez: '',
   frage: 'Welche Sitzung?', vorschlaege: ['Teamleitersitzung', 'Logistikersitzung'],
-  text: 'Hallo,\n\nich war am {datum} bei der {bezeichnung}. Bitte in die Liste eintragen.\n\nViele Grüße\n{vorname} {nachname}',
+  text: 'Hallo,\n\nich war am {datum} bei der {bezeichnung}. Bitte in die Liste eintragen.\n\nViele Grüße\n{vorname} {nachname}, Nr. {nr}',
 });
 
 function vorgaben() {
@@ -53,9 +53,9 @@ function vorgaben() {
       { id: 'rd', name: 'Rettungsdienst', ohneDok: false, fahrzeug: false, bez: '', an: ['gl13', 'DIREKTION', 'tl-rd'], text: TEXT_DOK },
       { id: 'bbk', name: 'BBK-THL', ohneDok: false, fahrzeug: false, bez: 'BBK-THL', an: ['gl13', 'DIREKTION', 'tl-bbk'], text: TEXT_DOK },
       { id: 'wasser', name: 'Wasserrettung', ohneDok: false, fahrzeug: false, bez: '', an: ['gl13', 'DIREKTION', 'tl-wasser'], text: TEXT_DOK },
-      { id: 'arzt', name: 'Ärztliche Untersuchung', ohneDok: false, fahrzeug: false, bez: 'Eignungsuntersuchung', an: ['gl13', 'DIREKTION'], text: 'Hallo,\n\nanbei meine Bescheinigung „{bezeichnung}“ vom {datum}.\n\nViele Grüße\n{vorname} {nachname}' },
+      { id: 'arzt', name: 'Ärztliche Untersuchung', ohneDok: false, fahrzeug: false, bez: 'Eignungsuntersuchung', an: ['gl13', 'DIREKTION'], text: 'Hallo,\n\nanbei meine Bescheinigung „{bezeichnung}“ vom {datum}.\n\nViele Grüße\n{vorname} {nachname}, Nr. {nr}' },
       { id: 'sonst', name: 'Sonstige Fortbildung', ohneDok: false, fahrzeug: false, bez: '', an: ['gl13', 'DIREKTION'], text: TEXT_DOK },
-      { id: 'masch', name: 'Maschinistenfortbildung', ohneDok: true, fahrzeug: true, bez: '', an: ['tl-bbk'], text: 'Hallo,\n\nich habe am {datum} die jährliche Maschinistenfortbildung für das Fahrzeug {fahrzeug} gemacht. Bitte in die Liste eintragen.\n\nViele Grüße\n{vorname} {nachname}' },
+      { id: 'masch', name: 'Maschinistenfortbildung', ohneDok: true, fahrzeug: true, bez: '', an: ['tl-bbk'], text: 'Hallo,\n\nich habe am {datum} die jährliche Maschinistenfortbildung für das Fahrzeug {fahrzeug} gemacht. Bitte in die Liste eintragen.\n\nViele Grüße\n{vorname} {nachname}, Nr. {nr}' },
       { id: 'tls', ...SITZUNG(), an: ['tl-rd', 'tl-bbk', 'tl-wasser', 'tl-infra', 'tl-fgw'] },
     ],
     // Erkennung: Stichwort auf der Bescheinigung -> Name im Dateinamen + Bereich. "+" = alle Wörter müssen vorkommen.
@@ -72,7 +72,7 @@ function vorgaben() {
   };
 }
 
-const SCHEMA = 5;
+const SCHEMA = 6;
 const TL_IDS = [['tl-rd', 'Rettungsdienst'], ['tl-bbk', 'BBK-THL'], ['tl-wasser', 'Wasserrettung'], ['tl-infra', 'Infrastruktur'], ['tl-fgw', 'Fahrzeug- und Gerätewesen']];
 
 function load() {
@@ -111,6 +111,13 @@ function load() {
       }
       nach = id;
     }
+    c.schema = 5;
+  }
+  if (c.schema === 5) {
+    // Version 1.6 -> 1.7: Nummer in die Grußzeile (nur wenn der Text noch mit "{vorname} {nachname}" endet).
+    c.bereiche.forEach((b) => {
+      if (b.text && !b.text.includes('{nr}')) b.text = b.text.replace(/\n\{vorname\} \{nachname\}\s*$/, '\n{vorname} {nachname}, Nr. {nr}');
+    });
     c.schema = SCHEMA;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(c)); } catch (e) { /* egal */ }
   }
@@ -878,7 +885,7 @@ VIEWS.bereich = {
     </div>
     <div class="field"><span>Geht an</span><div class="rcps">${opts.map((o) => `<label class="rcp"><input type="checkbox" data-an="${esc(o.id)}" ${b.an.includes(o.id) ? 'checked' : ''}><span class="rn">${esc(o.name)}</span></label>`).join('')}</div></div>
     <label class="field"><span>Text für Empfänger „mit Text“</span><textarea id="b-text" rows="7">${esc(b.text)}</textarea>
-      <small class="hint">Platzhalter: {datum} {bezeichnung} {fahrzeug} {vorname} {nachname} {bereich}</small></label>
+      <small class="hint">Platzhalter: {datum} {bezeichnung} {fahrzeug} {vorname} {nachname} {nr} {bereich}</small></label>
     <p class="err" id="err" hidden></p>
     <button class="primary wide" id="b-save">Speichern</button>
     ${S.editId ? '<button class="wide danger" id="b-del">Bereich löschen</button>' : ''}`;
