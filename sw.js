@@ -1,6 +1,6 @@
 // Offline-Speicher: Nach dem ersten Öffnen läuft die App ohne Internet.
 // Bei jeder Änderung an den Dateien die Versionsnummer erhöhen.
-const V = 'unterlagen-v1.5';
+const V = 'unterlagen-v1.6';
 const FILES = [
   './', './index.html', './style.css', './app.js', './scan.js', './pdf.js', './erkennung.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',

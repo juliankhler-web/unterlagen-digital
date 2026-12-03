@@ -4,7 +4,7 @@
    Fotos, PDFs und gelesene Texte bleiben nur im Arbeitsspeicher, bis "Fertig" getippt wird. */
 
 // Bei jeder Änderung: hier UND in sw.js die Versionsnummer erhöhen.
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const APP_STAND = '03.12.2026';
 const STORE_KEY = 'bfm-unterlagen-v1';
 
@@ -259,8 +259,8 @@ function bindProfile(root) {
   }));
   upd();
 }
-// Adressfelder: mindestens 3, mit „+ weitere Adresse“ beliebig viele. Gespeichert wird mit Komma getrennt.
-function addrInputs(key, email, min = 3) {
+// Adressfelder: eins, mit „+ weitere Adresse“ beliebig viele. Gespeichert wird mit Komma getrennt.
+function addrInputs(key, email, min = 1) {
   const list = String(email || '').split(/[,;\s]+/).filter(Boolean);
   while (list.length < min) list.push('');
   return `<div class="addrs" data-key="${esc(key)}">${list.map((v, i) =>
@@ -287,7 +287,7 @@ function tlFields() {
   const row = (id) => {
     const c = contact(id);
     if (!c) return '';
-    return `<div class="field"><span class="fhead">${esc(c.name)} ${tag(c.mode)}</span>${addrInputs(id, c.email, PFLICHT.includes(id) ? 1 : 3)}</div>`;
+    return `<div class="field"><span class="fhead">${esc(c.name)} ${tag(c.mode)}</span>${addrInputs(id, c.email)}</div>`;
   };
   return `<div class="tlbox">
     <p class="hint small">Laut Aushang „Digitale Unterlagen“: GL 13 und deine Direktion bekommen jede Unterlage (nur Anhang).</p>
