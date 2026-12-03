@@ -187,3 +187,9 @@ input[type=date]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .fname textarea { flex: 1; min-height: 0; resize: none; font: 15px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; }
 .fname span { color: var(--muted); font: 15px ui-monospace, Menlo, monospace; padding-bottom: 12px; }
 .chips.sugg { margin-top: 8px; }
+/* Angefangenes Dokument mit Löschen-Knopf */
+.offen { display: flex; gap: 8px; align-items: stretch; margin-bottom: 12px; }
+.offen .big { margin-bottom: 0; flex: 1; min-width: 0; }
+.delbig { flex: none; width: 76px; flex-direction: column; gap: 4px; padding: 8px 6px; color: var(--danger); border-color: #efc4c0; background: #fff; font-size: 13px; }
+.delbig svg { width: 24px; height: 24px; }
+button.danger svg { width: 20px; height: 20px; }

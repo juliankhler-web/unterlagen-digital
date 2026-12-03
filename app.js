@@ -4,7 +4,7 @@
    Fotos, PDFs und gelesene Texte bleiben nur im Arbeitsspeicher, bis "Fertig" getippt wird. */
 
 // Bei jeder Änderung: hier UND in sw.js die Versionsnummer erhöhen.
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
 const APP_STAND = '03.12.2026';
 const STORE_KEY = 'bfm-unterlagen-v1';
 
@@ -22,6 +22,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg>',
   mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   scan: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10"/></svg>',
 };
 
@@ -371,7 +372,8 @@ VIEWS.home = {
     const offen = S.pages.length || S.importPdf;
     return `
     <p class="hello">Hallo ${esc(cfg.profile.vorname)}</p>
-    ${offen ? `<button class="big warn" id="h-weiter">${ICON.pdf}<span><b>Angefangenes Dokument</b><small>${S.importPdf ? 'PDF' : S.pages.length + ' Seite(n)'} – weitermachen</small></span></button>` : ''}
+    ${offen ? `<div class="offen"><button class="big warn" id="h-weiter">${ICON.pdf}<span><b>Angefangenes Dokument</b><small>${S.importPdf ? 'PDF' : S.pages.length + ' Seite(n)'} – weitermachen</small></span></button>
+      <button class="delbig" id="h-weg" aria-label="Angefangenes Dokument löschen">${ICON.trash}<span>Löschen</span></button></div>` : ''}
     <button class="big primary" id="h-scan">${ICON.cam}<span><b>Bescheinigung fotografieren</b><small>Wird zum PDF und automatisch benannt</small></span></button>
     <button class="big" id="h-pdf">${ICON.pdf}<span><b>Digitales PDF einfügen</b><small>Wenn du die Bescheinigung schon als PDF hast</small></span></button>
     <button class="big" id="h-melden">${ICON.check}<span><b>Nur melden</b><small>Ohne Dokument, z. B. Maschinistenfortbildung</small></span></button>
@@ -381,6 +383,8 @@ VIEWS.home = {
   bind(root) {
     const w = $('#h-weiter', root);
     if (w) w.onclick = () => go('pages');
+    const weg = $('#h-weg', root);
+    if (weg) weg.onclick = () => dokumentVerwerfen();
     $('#h-scan', root).onclick = () => { neuesDokument(); $('#cam').click(); go('pages'); };
     $('#h-pdf', root).onclick = () => { neuesDokument(); $('#pdfin').click(); };
     $('#h-melden', root).onclick = () => { S.melden = null; go('melden'); };
@@ -401,7 +405,7 @@ VIEWS.pages = {
       <div class="card pdfcard">${p.thumb ? `<img src="${p.thumb}" alt="Vorschau erste Seite">` : ICON.pdf}
         <div><b>${esc(p.name)}</b><small>${p.seiten ? p.seiten + ' Seite(n) · ' : ''}${Math.round(p.bytes.length / 1024)} KB</small>
         <small>Das PDF wird unverändert verschickt, nur richtig benannt.</small></div></div>
-      <div class="row2"><button id="p-other">Anderes PDF</button><button id="p-drop">Entfernen</button></div>
+      <div class="row2"><button id="p-other">Anderes PDF</button><button id="p-drop">${ICON.trash} Verwerfen</button></div>
       <button class="primary wide" id="p-next">Weiter</button>`;
     }
     const thumbs = S.pages.map((p, i) => `
@@ -414,12 +418,12 @@ VIEWS.pages = {
     ${S.pages.length ? `<div class="pages-grid">${thumbs}</div><p class="hint small">Seite antippen zum Zuschneiden oder Drehen.</p>`
       : '<p class="empty">Noch keine Seite. Tippe auf „Foto aufnehmen“.</p>'}
     <div class="row2"><button class="${S.pages.length ? '' : 'primary'}" id="p-cam">${ICON.cam} Foto aufnehmen</button><button id="p-gal">${ICON.img} Aus Fotos</button></div>
-    ${S.pages.length ? '<button class="primary wide" id="p-next">Weiter</button>' : ''}`;
+    ${S.pages.length ? `<button class="primary wide" id="p-next">Weiter</button>
+      <button class="wide danger" id="p-drop">${ICON.trash} Dokument verwerfen</button>` : ''}`;
   },
   bind(root) {
     if (S.importPdf) {
       $('#p-other', root).onclick = () => $('#pdfin').click();
-      $('#p-drop', root).onclick = () => { neuesDokument(); resetTo('home'); };
     } else {
       $('#p-cam', root).onclick = () => $('#cam').click();
       $('#p-gal', root).onclick = () => $('#gal').click();
@@ -433,6 +437,8 @@ VIEWS.pages = {
         S.pages.splice(+b.dataset.del, 1); S.pdf = null; if (S.doc) S.doc.auto = null; render();
       }));
     }
+    const drop = $('#p-drop', root);
+    if (drop) drop.onclick = () => dokumentVerwerfen();
     const nx = $('#p-next', root);
     if (nx) nx.onclick = () => {
       if (!S.importPdf && S.pages.some((p) => !p.jpeg)) return toast('Einen Moment, die Seiten werden noch bearbeitet.');
@@ -442,6 +448,14 @@ VIEWS.pages = {
     };
   },
 };
+
+// Angefangenes Dokument komplett löschen (Seiten, PDF, Angaben) – nach Rückfrage
+function dokumentVerwerfen() {
+  if (!confirm('Angefangenes Dokument löschen? Die Fotos bzw. das PDF und die Angaben dazu sind dann weg.')) return;
+  neuesDokument();
+  resetTo('home');
+  toast('Dokument gelöscht.');
+}
 
 function neuesDoc() {
   return { bereichId: '', jahr: String(new Date().getFullYear()), datum: '', bez: '', fname: '', an: new Set(), touched: {}, auto: null };
