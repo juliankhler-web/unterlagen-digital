@@ -4,7 +4,7 @@
    Fotos, PDFs und gelesene Texte bleiben nur im Arbeitsspeicher, bis "Fertig" getippt wird. */
 
 // Bei jeder Änderung: hier UND in sw.js die Versionsnummer erhöhen.
-const APP_VERSION = '2.0';
+const APP_VERSION = '2.1';
 const APP_STAND = '03.12.2026';
 const STORE_KEY = 'bfm-unterlagen-v1';
 
@@ -1113,7 +1113,7 @@ async function addFiles(files, fromCam) {
   if (!list.length) return;
   if (S.view !== 'pages') go('pages');
   S.importPdf = null; S.pdf = null; if (S.doc) S.doc.auto = null;
-  const neu = list.map((file) => ({ id: uid(), file, rot: 0, corners: null, mode: 'dok', jpeg: null, w: 0, h: 0, thumb: null }));
+  const neu = list.map((file) => ({ id: uid(), file, rot: 0, corners: null, mode: 'farbe', jpeg: null, w: 0, h: 0, thumb: null }));
   S.pages.push(...neu);
   render();
   if (fromCam && neu.length === 1) { openEditor(neu[0]); return; }
@@ -1163,12 +1163,13 @@ async function addPdf(file) {
 }
 
 /* ---------------- Zuschneide-Editor ---------------- */
-const E = { page: null, src: null, corners: null, rot: 0, mode: 'dok', s: 1, drag: -1 };
+const E = { page: null, src: null, corners: null, rot: 0, mode: 'farbe', s: 1, drag: -1, w: 0, h: 0, breite: 0 };
 const PAD = 22;
 
 async function openEditor(p) {
   const ed = $('#editor');
   ed.hidden = false;
+  document.body.classList.add('ed-offen');
   history.pushState({ ed: 1 }, '');
   E.page = p; E.src = null; E.drag = -1;
   $('#ed-busy').hidden = false;
@@ -1182,26 +1183,37 @@ async function openEditor(p) {
   E.mode = p.mode;
   $('#ed-busy').hidden = true;
   syncMode();
-  edDraw();
+  edLayout();
 }
 function closeEditor() {
   $('#editor').hidden = true;
+  document.body.classList.remove('ed-offen');
   if (E.src) Scan.free(E.src);
   E.page = null; E.src = null;
   if (S.view === 'pages') render();
 }
 function syncMode() { $$('#ed-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === E.mode)); }
 
-function edDraw() {
+// Größe nur beim Öffnen, Drehen des Bildes oder Drehen des Handys neu berechnen –
+// nicht, wenn auf Android nur die Adressleiste ein-/ausblendet (sonst "zoomt" das Bild beim Ziehen).
+function edLayout() {
   if (!E.src) return;
   const stage = $('#ed-stage'), cv = $('#ed-canvas');
-  const W = stage.clientWidth - PAD * 2, H = stage.clientHeight - PAD * 2;
+  const W = Math.max(50, stage.clientWidth - PAD * 2), H = Math.max(50, stage.clientHeight - PAD * 2);
   const s = Math.min(W / E.src.width, H / E.src.height);
   E.s = s;
-  const cw = Math.round(E.src.width * s), ch = Math.round(E.src.height * s);
+  E.w = Math.round(E.src.width * s); E.h = Math.round(E.src.height * s);
+  E.breite = window.innerWidth;
   const dpr = window.devicePixelRatio || 1;
-  cv.width = (cw + PAD * 2) * dpr; cv.height = (ch + PAD * 2) * dpr;
-  cv.style.width = cw + PAD * 2 + 'px'; cv.style.height = ch + PAD * 2 + 'px';
+  cv.width = (E.w + PAD * 2) * dpr; cv.height = (E.h + PAD * 2) * dpr;
+  cv.style.width = E.w + PAD * 2 + 'px'; cv.style.height = E.h + PAD * 2 + 'px';
+  edDraw();
+}
+function edDraw() {
+  if (!E.src || !E.w) return;
+  const cv = $('#ed-canvas');
+  const s = E.s, cw = E.w, ch = E.h;
+  const dpr = window.devicePixelRatio || 1;
   const x = cv.getContext('2d');
   x.setTransform(dpr, 0, 0, dpr, 0, 0);
   x.clearRect(0, 0, cw + PAD * 2, ch + PAD * 2);
@@ -1229,6 +1241,7 @@ function edPos(e) {
 function setupEditor() {
   const cv = $('#ed-canvas');
   cv.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
     if (!E.src) return;
     const [px, py] = edPos(e);
     let best = -1, bd = Infinity;
@@ -1248,14 +1261,30 @@ function setupEditor() {
   const up = () => { if (E.drag >= 0) { E.drag = -1; edDraw(); } };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
-  window.addEventListener('resize', () => { if (!$('#editor').hidden) edDraw(); });
+  // Handy gedreht: kurz warten, bis das Drehen fertig ist, dann neu aufbauen
+  let rzT = null;
+  const neuAufbauen = (immer) => {
+    clearTimeout(rzT);
+    rzT = setTimeout(() => {
+      if ($('#editor').hidden || E.drag >= 0) return;
+      if (immer || Math.abs(window.innerWidth - E.breite) > 20) edLayout();
+    }, 350);
+  };
+  window.addEventListener('resize', () => neuAufbauen(false));
+  window.addEventListener('orientationchange', () => neuAufbauen(true));
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', () => neuAufbauen(true));
+  // Zoom-/Scroll-Gesten im Zuschneide-Fenster abfangen
+  const ed = $('#editor');
+  ed.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  ed.addEventListener('gesturestart', (e) => e.preventDefault());
+  ed.addEventListener('dblclick', (e) => e.preventDefault());
 
   $('#ed-rot').onclick = () => {
     if (!E.src) return;
     const r = Scan.rotateCW(E.src, E.corners);
     Scan.free(E.src);
     E.src = r.canvas; E.corners = r.corners; E.rot = (E.rot + 1) % 4;
-    edDraw();
+    edLayout();
   };
   $('#ed-full').onclick = () => { if (E.src) { E.corners = Scan.fullCorners(E.src); edDraw(); } };
   $('#ed-auto').onclick = () => { if (E.src) { E.corners = Scan.detectCorners(E.src); edDraw(); } };

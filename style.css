@@ -204,3 +204,7 @@ button.danger svg { width: 20px; height: 20px; }
 .abtn button { min-height: 40px; padding: 8px 12px; font-size: 15px; }
 .abtn button svg { width: 18px; height: 18px; }
 .empty.small { padding: 8px; font-size: 15px; text-align: left; }
+/* Zuschneiden: keine Browser-Gesten, Hintergrund festhalten (Android-Adressleiste) */
+body.ed-offen { overflow: hidden; }
+#editor { touch-action: none; overscroll-behavior: none; height: 100%; height: 100dvh; }
+#editor .seg button { touch-action: manipulation; }
