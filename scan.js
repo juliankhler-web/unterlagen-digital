@@ -130,8 +130,9 @@ const Scan = (() => {
     return 255;
   }
 
-  // Dokument-Modus: Graustufen, Schatten/ungleiches Licht ausgleichen, Schrift kräftig.
-  function enhanceDoc(c) {
+  // Dokument-Modus: Schatten/ungleiches Licht ausgleichen, Papier weiß, Schrift kräftig.
+  // farbig = true: Farben (Stempel, Unterschrift, Logos) bleiben erhalten; sonst Graustufen.
+  function enhanceDoc(c, farbig) {
     const W = c.width, H = c.height, n = W * H;
     const ctx = ctx2d(c);
     const id = ctx.getImageData(0, 0, W, H);
@@ -176,6 +177,7 @@ const Scan = (() => {
 
     const hist = new Uint32Array(256);
     const norm = new Uint8ClampedArray(n);
+    const fak = farbig ? new Float32Array(n) : null;
     for (let y = 0; y < H; y++) {
       let fy = (y + 0.5) / B - 0.5; if (fy < 0) fy = 0;
       let y0 = Math.floor(fy); if (y0 > bh - 1) y0 = bh - 1;
@@ -189,44 +191,50 @@ const Scan = (() => {
         const back = Math.max(40, a + (b - a) * ty);
         const v = Math.min(255, (g[y * W + x] * 255) / back);
         norm[y * W + x] = v;
+        if (fak) fak[y * W + x] = 255 / back;
         hist[v | 0]++;
       }
     }
     const lo = Math.min(120, percentile(hist, n, 0.01));
     const hi = 235;
     const lut = new Uint8ClampedArray(256);
+    const gamma = farbig ? 1.35 : 1.6;
     for (let i = 0; i < 256; i++) {
       let t = (i - lo) / (hi - lo);
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      lut[i] = Math.round(Math.pow(t, 1.6) * 255);
+      lut[i] = Math.round(Math.pow(t, gamma) * 255);
     }
-    for (let p = 0, i = 0; p < n; p++, i += 4) {
-      const v = lut[norm[p]];
-      d[i] = d[i + 1] = d[i + 2] = v;
-      d[i + 3] = 255;
+    if (!farbig) {
+      for (let p = 0, i = 0; p < n; p++, i += 4) {
+        const v = lut[norm[p]];
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+    } else {
+      // Weißabgleich: Papierfarbe (helle Stellen) auf neutrales Weiß ziehen
+      let sr = 0, sg = 0, sb = 0, sl = 0, cnt = 0;
+      for (let p = 0, i = 0; p < n; p += 7, i += 28) {
+        if (norm[p] < 215) continue;
+        const k = fak[p];
+        sr += d[i] * k; sg += d[i + 1] * k; sb += d[i + 2] * k; sl += norm[p]; cnt++;
+      }
+      let gr = 1, gg = 1, gb = 1;
+      if (cnt > 100) { gr = sl / Math.max(1, sr); gg = sl / Math.max(1, sg); gb = sl / Math.max(1, sb); }
+      for (let p = 0, i = 0; p < n; p++, i += 4) {
+        const k = fak[p];
+        d[i] = lut[Math.min(255, d[i] * k * gr) | 0];
+        d[i + 1] = lut[Math.min(255, d[i + 1] * k * gg) | 0];
+        d[i + 2] = lut[Math.min(255, d[i + 2] * k * gb) | 0];
+        d[i + 3] = 255;
+      }
     }
-    ctx.putImageData(id, 0, 0);
-  }
-
-  // Farb-Modus: nur Kontrast etwas strecken.
-  function enhanceColor(c) {
-    const W = c.width, H = c.height, n = W * H;
-    const ctx = ctx2d(c);
-    const id = ctx.getImageData(0, 0, W, H);
-    const d = id.data;
-    const hist = new Uint32Array(256);
-    for (let i = 0; i < d.length; i += 4) hist[(d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8]++;
-    const lo = percentile(hist, n, 0.01), hi = Math.max(lo + 30, percentile(hist, n, 0.97));
-    const lut = new Uint8ClampedArray(256);
-    for (let i = 0; i < 256; i++) lut[i] = ((i - lo) * 255) / (hi - lo);
-    for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }
     ctx.putImageData(id, 0, 0);
   }
 
   function render(src, corners, mode) {
     const c = isFull(corners, src) ? scaleCopy(src) : warp(src, corners);
-    if (mode === 'dok') enhanceDoc(c);
-    else if (mode === 'farbe') enhanceColor(c);
+    if (mode === 'dok') enhanceDoc(c, false);        // Schwarz-Weiß
+    else if (mode === 'farbe') enhanceDoc(c, true);  // Dokument in Farbe (Standard)
     return c;
   }
 

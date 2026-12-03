@@ -1,6 +1,6 @@
 // Offline-Speicher: Nach dem ersten Öffnen läuft die App ohne Internet.
 // Bei jeder Änderung an den Dateien die Versionsnummer erhöhen.
-const V = 'unterlagen-v2.1';
+const V = 'unterlagen-v2.2';
 const FILES = [
   './', './index.html', './style.css', './app.js', './scan.js', './pdf.js', './erkennung.js', './archiv.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
@@ -10,7 +10,8 @@ const FILES = [
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
 ];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(V).then((c) => c.addAll(FILES)));
+  // cache: 'reload' = immer frisch vom Server holen, nie aus dem Browser-Zwischenspeicher
+  e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((u) => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 self.addEventListener('activate', (e) => {
@@ -26,8 +27,9 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(req).then((r) => r || fetch(req)));
     return;
   }
+  // cache: 'no-cache' = beim Server nachfragen, ob es eine neuere Fassung gibt (sonst evtl. alte Datei bis 10 Min.)
   e.respondWith(
-    fetch(req).then((r) => {
+    fetch(req, { cache: 'no-cache' }).then((r) => {
       if (r.ok) { const c = r.clone(); caches.open(V).then((x) => x.put(req, c)); }
       return r;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
