@@ -4,7 +4,7 @@
    Fotos, PDFs und gelesene Texte bleiben nur im Arbeitsspeicher, bis "Fertig" getippt wird. */
 
 // Bei jeder Änderung: hier UND in sw.js die Versionsnummer erhöhen.
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8';
 const APP_STAND = '03.12.2026';
 const STORE_KEY = 'bfm-unterlagen-v1';
 
@@ -641,7 +641,6 @@ VIEWS.send = {
       <div class="card mail ${g.done ? 'done' : ''}">
         <div class="mh"><b>Mail ${i + 1} von ${gs.length}</b>${g.done ? '<span class="okt">✓ an Mail übergeben</span>' : tag(g.withText ? 'text' : 'anhang')}</div>
         <div class="to">An: ${g.to.map((c) => esc(c.name)).join(', ')}</div>
-        <div class="to small">Betreff: ${esc(S.pdf.base)}</div>
         ${g.withText ? `<textarea id="g-text-${i}" data-g="${i}" rows="7">${esc(g.text)}</textarea>` : ''}
         <button class="${g.done ? '' : 'primary'} wide" data-open="${i}">${ICON.mail} ${g.done ? 'Nochmal öffnen' : 'Mail öffnen'}</button>
       </div>`).join('')}
