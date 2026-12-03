@@ -4,7 +4,7 @@
    Fotos, PDFs und gelesene Texte bleiben nur im Arbeitsspeicher, bis "Fertig" getippt wird. */
 
 // Bei jeder Änderung: hier UND in sw.js die Versionsnummer erhöhen.
-const APP_VERSION = '1.9';
+const APP_VERSION = '2.0';
 const APP_STAND = '03.12.2026';
 const STORE_KEY = 'bfm-unterlagen-v1';
 
@@ -23,6 +23,7 @@ const ICON = {
   mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  archiv: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/></svg>',
   scan: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10"/></svg>',
 };
 
@@ -204,6 +205,11 @@ const S = {
   send: null,
   melden: null,
   editId: null,     // für Adresse/Bereich/Regel bearbeiten
+  docId: null,      // Archiv-Eintrag des aktuellen Dokuments
+  docErstellt: 0,
+  nurAnsicht: false, // aus "Versendet" geöffnet: nicht als angefangen überschreiben
+  archivListe: null,
+  archivZahl: { angefangen: 0, versendet: 0 },
 };
 
 function go(view) {
@@ -377,6 +383,7 @@ VIEWS.home = {
     <button class="big primary" id="h-scan">${ICON.cam}<span><b>Bescheinigung fotografieren</b><small>Wird zum PDF und automatisch benannt</small></span></button>
     <button class="big" id="h-pdf">${ICON.pdf}<span><b>Digitales PDF einfügen</b><small>Wenn du die Bescheinigung schon als PDF hast</small></span></button>
     <button class="big" id="h-melden">${ICON.check}<span><b>Nur melden</b><small>Ohne Dokument, z. B. Maschinistenfortbildung</small></span></button>
+    <button class="big" id="h-archiv">${ICON.archiv}<span><b>Archiv</b><small>${S.archivZahl.angefangen} angefangen · ${S.archivZahl.versendet} versendet</small></span></button>
     <p class="note">Alles bleibt auf diesem Handy. Die App selbst schickt nichts ins Internet – verschickt wird nur über dein eigenes Mail-Programm.</p>
     <p class="version">Version ${APP_VERSION} · Stand ${APP_STAND}</p>`;
   },
@@ -388,13 +395,154 @@ VIEWS.home = {
     $('#h-scan', root).onclick = () => { neuesDokument(); $('#cam').click(); go('pages'); };
     $('#h-pdf', root).onclick = () => { neuesDokument(); $('#pdfin').click(); };
     $('#h-melden', root).onclick = () => { S.melden = null; go('melden'); };
+    $('#h-archiv', root).onclick = () => { go('archiv'); zaehlen(); };
   },
 };
 
-function neuesDokument() {
+function neuesDokument(sichern = true) {
+  if (sichern && sichernT) sichernJetzt();   // angefangenes Dokument bleibt im Archiv
+  clearTimeout(sichernT); sichernT = null;
   if (S.pdf && S.pdf.url) URL.revokeObjectURL(S.pdf.url);
   S.pages = []; S.importPdf = null; S.doc = null; S.pdf = null; S.send = null;
+  S.docId = null; S.docErstellt = 0; S.nurAnsicht = false;
 }
+
+/* ---------------- Archiv-Anbindung ---------------- */
+let sichernT = null;
+function sichernBald() { clearTimeout(sichernT); sichernT = setTimeout(sichernJetzt, 600); }
+function docZuSpeicher(d) {
+  const a = d.auto && d.auto.status === 'fertig'
+    ? { status: 'fertig', res: d.auto.res ? { datum: d.auto.res.datum, bez: d.auto.res.bez, bereichId: d.auto.res.bereichId, nameOk: d.auto.res.nameOk } : {} } : null;
+  return { bereichId: d.bereichId, jahr: d.jahr, datum: d.datum, bez: d.bez, fname: d.fname, an: [...d.an], touched: d.touched || {}, auto: a };
+}
+function docAusSpeicher(o) {
+  return Object.assign(neuesDoc(), o || {}, { an: new Set((o && o.an) || []), touched: (o && o.touched) || {}, auto: (o && o.auto) || null });
+}
+function sichernJetzt() {
+  clearTimeout(sichernT); sichernT = null;
+  if (S.nurAnsicht) return Promise.resolve();
+  const hatInhalt = S.pages.some((p) => p.jpeg) || !!S.importPdf;
+  if (!hatInhalt) {
+    if (S.docId) { const id = S.docId; S.docId = null; return Archiv.del(id).then(zaehlen).catch(() => {}); }
+    return Promise.resolve();
+  }
+  if (!S.docId) { S.docId = uid(); S.docErstellt = Date.now(); }
+  const d = S.doc;
+  const e = {
+    id: S.docId, status: 'angefangen', erstellt: S.docErstellt, geaendert: Date.now(),
+    titel: d && (d.bez || d.fname) ? docBase(d) : '',
+    thumb: (S.pages[0] && S.pages[0].thumb) || (S.importPdf && S.importPdf.thumb) || '',
+    seiten: S.importPdf ? (S.importPdf.seiten || 1) : S.pages.length,
+    pages: S.pages.filter((p) => p.jpeg).map((p) => ({ id: p.id, file: p.file, rot: p.rot, corners: p.corners, mode: p.mode, jpeg: p.jpeg, w: p.w, h: p.h, thumb: p.thumb })),
+    importPdf: S.importPdf ? { bytes: S.importPdf.bytes, name: S.importPdf.name, seiten: S.importPdf.seiten, thumb: S.importPdf.thumb, text: S.importPdf.text } : null,
+    doc: d ? docZuSpeicher(d) : null,
+  };
+  return Archiv.put(e).then(zaehlen).catch((err) => toast('Konnte nicht im Archiv sichern: ' + (err && err.message ? err.message : err)));
+}
+async function zaehlen() {
+  try {
+    const l = await Archiv.all();
+    S.archivListe = l;
+    S.archivZahl = { angefangen: l.filter((e) => e.status === 'angefangen').length, versendet: l.filter((e) => e.status === 'versendet').length };
+    if (S.view === 'home' || S.view === 'archiv') render();
+  } catch (e) { /* Archiv nicht verfügbar */ }
+}
+async function ausArchivOeffnen(id) {
+  const e = await Archiv.get(id);
+  if (!e) { toast('Dieser Eintrag ist nicht mehr vorhanden.'); return zaehlen(); }
+  neuesDokument();
+  S.docId = e.id; S.docErstellt = e.erstellt || Date.now();
+  if (e.status === 'versendet') {
+    S.nurAnsicht = true;
+    S.importPdf = { bytes: e.pdf, name: e.titel, seiten: e.seiten, thumb: e.thumb, text: '', canvas: null };
+    S.doc = docAusSpeicher(e.doc);
+    if (!S.doc.auto) S.doc.auto = { status: 'fertig', res: {} };
+    await pdfErstellen();
+    sendVorbereiten();
+    resetTo('home'); go('send');
+    return;
+  }
+  S.pages = (e.pages || []).map((p) => Object.assign({}, p));
+  S.importPdf = e.importPdf ? Object.assign({}, e.importPdf, { canvas: null }) : null;
+  S.doc = e.doc ? docAusSpeicher(e.doc) : null;
+  if (S.importPdf && !(S.doc && S.doc.auto)) {
+    Erkennung.pdfLesen(S.importPdf.bytes).then((x) => { if (S.importPdf) S.importPdf.canvas = x.bild; }).catch(() => {});
+  }
+  resetTo('home'); go('pages');
+}
+async function alsVersendet() {
+  const gs = S.send.groups;
+  if (gs.some((g) => !g.done) && !confirm('Es wurden noch nicht alle Mails geöffnet. Trotzdem als versendet ins Archiv legen?')) return;
+  clearTimeout(sichernT); sichernT = null;
+  if (!S.docId) { S.docId = uid(); S.docErstellt = Date.now(); }
+  const d = S.doc, b = bereich(d.bereichId);
+  const e = {
+    id: S.docId, status: 'versendet', erstellt: S.docErstellt || Date.now(), geaendert: Date.now(), versendetAm: Date.now(),
+    titel: S.pdf.name, thumb: (S.pages[0] && S.pages[0].thumb) || (S.importPdf && S.importPdf.thumb) || '',
+    seiten: S.importPdf ? (S.importPdf.seiten || 1) : S.pages.length,
+    pdf: S.pdf.bytes, bereich: b ? b.name : '', datum: d.datum,
+    an: [...new Set(gs.flatMap((g) => g.to.map((c) => c.name)))],
+    doc: docZuSpeicher(d),
+  };
+  try { await Archiv.put(e); } catch (err) { return toast('Ablegen ging nicht: ' + (err && err.message ? err.message : err)); }
+  neuesDokument(false);
+  resetTo('home');
+  toast('Im Archiv unter „Versendet“ abgelegt.');
+  zaehlen();
+}
+function pdfZeigen(bytes) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+const fmtZeit = (ts) => { if (!ts) return ''; const d = new Date(ts); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+VIEWS.archiv = {
+  title: 'Archiv',
+  html() {
+    const l = S.archivListe;
+    if (!l) return '<p class="empty">Archiv wird geladen …</p>';
+    const ang = l.filter((e) => e.status === 'angefangen'), ver = l.filter((e) => e.status === 'versendet');
+    const bild = (e) => (e.thumb ? `<img src="${e.thumb}" alt="">` : ICON.pdf);
+    const rowA = (e) => `<div class="arow">${bild(e)}<div class="ainfo"><b>${esc(e.titel || 'Noch ohne Namen')}</b>
+      <small>${e.seiten || 1} Seite(n) · angefangen ${fmtZeit(e.erstellt)}</small>
+      <div class="abtn"><button class="primary" data-auf="${esc(e.id)}">Weitermachen</button><button class="danger" data-weg="${esc(e.id)}">${ICON.trash} Löschen</button></div></div></div>`;
+    const rowV = (e) => `<div class="arow">${bild(e)}<div class="ainfo"><b>${esc(e.titel || 'Ohne Namen')}</b>
+      <small>${esc(e.bereich || '')}${e.bereich ? ' · ' : ''}versendet ${fmtZeit(e.versendetAm)}</small>
+      ${e.an && e.an.length ? `<small>an: ${esc(e.an.join(', '))}</small>` : ''}
+      <div class="abtn"><button data-zeig="${esc(e.id)}">Ansehen</button><button data-auf="${esc(e.id)}">Nochmal senden</button><button class="danger" data-weg="${esc(e.id)}" aria-label="Löschen">${ICON.trash}</button></div></div></div>`;
+    return `
+    <p class="hint small">Das Archiv liegt nur auf diesem Handy. Angefangene Dokumente werden automatisch gesichert.</p>
+    <h2>Angefangen (${ang.length})</h2>
+    ${ang.length ? ang.map(rowA).join('') : '<p class="empty small">Nichts angefangen.</p>'}
+    <h2>Versendet (${ver.length})</h2>
+    ${ver.length ? ver.map(rowV).join('') : '<p class="empty small">Noch nichts versendet.</p>'}
+    ${ver.length ? `<button class="wide danger" id="a-allever">${ICON.trash} Alle versendeten löschen</button>` : ''}`;
+  },
+  bind(root) {
+    if (!S.archivListe) { zaehlen(); return; }
+    $$('[data-auf]', root).forEach((b) => b.addEventListener('click', () => ausArchivOeffnen(b.dataset.auf).catch((e) => toast('Öffnen ging nicht: ' + (e.message || e)))));
+    $$('[data-zeig]', root).forEach((b) => b.addEventListener('click', () => {
+      const e = S.archivListe.find((x) => x.id === b.dataset.zeig);
+      if (e && e.pdf) pdfZeigen(e.pdf);
+    }));
+    $$('[data-weg]', root).forEach((b) => b.addEventListener('click', async () => {
+      const e = S.archivListe.find((x) => x.id === b.dataset.weg);
+      if (!confirm(`„${(e && e.titel) || 'Dokument'}“ aus dem Archiv löschen? Das kann man nicht rückgängig machen.`)) return;
+      if (S.docId === b.dataset.weg) neuesDokument(false);
+      await Archiv.del(b.dataset.weg).catch(() => {});
+      toast('Gelöscht.'); zaehlen();
+    }));
+    const alle = $('#a-allever', root);
+    if (alle) alle.onclick = async () => {
+      if (!confirm('Alle versendeten Dokumente aus dem Archiv löschen? Das kann man nicht rückgängig machen.')) return;
+      await Archiv.delVersendet().catch(() => {});
+      toast('Versendete gelöscht.'); zaehlen();
+    };
+  },
+};
 
 VIEWS.pages = {
   title: () => (S.importPdf ? 'PDF' : 'Seiten'),
@@ -434,7 +582,7 @@ VIEWS.pages = {
       }));
       $$('[data-del]', root).forEach((b) => b.addEventListener('click', () => {
         if (!confirm('Diese Seite löschen?')) return;
-        S.pages.splice(+b.dataset.del, 1); S.pdf = null; if (S.doc) S.doc.auto = null; render();
+        S.pages.splice(+b.dataset.del, 1); S.pdf = null; if (S.doc) S.doc.auto = null; render(); sichernBald();
       }));
     }
     const drop = $('#p-drop', root);
@@ -452,7 +600,9 @@ VIEWS.pages = {
 // Angefangenes Dokument komplett löschen (Seiten, PDF, Angaben) – nach Rückfrage
 function dokumentVerwerfen() {
   if (!confirm('Angefangenes Dokument löschen? Die Fotos bzw. das PDF und die Angaben dazu sind dann weg.')) return;
-  neuesDokument();
+  const id = S.nurAnsicht ? null : S.docId;
+  neuesDokument(false);
+  if (id) Archiv.del(id).then(zaehlen).catch(() => {});
   resetTo('home');
   toast('Dokument gelöscht.');
 }
@@ -503,6 +653,7 @@ async function auslesen() {
     d.auto = { status: 'fehler', msg: e && e.message ? e.message : String(e) };
   }
   rerenderDetails();
+  sichernBald();
 }
 function rerenderDetails() { if (S.view === 'details') render(); }
 function updateProgress() {
@@ -566,6 +717,7 @@ VIEWS.details = {
       if (!d.fname && document.activeElement !== fn) fn.value = fileBase(d.jahr, d.bez);
       $('#d-fauto', root).hidden = !d.fname;
       $('#d-fhint', root).textContent = d.fname ? 'Selbst geändert.' : 'Wird automatisch gebildet – du kannst ihn hier ändern.';
+      sichernBald();
     };
     fn.addEventListener('input', () => {
       const v = fn.value.replace(/[\r\n]+/g, ' ');
@@ -658,17 +810,15 @@ VIEWS.send = {
         ${g.withText ? `<textarea id="g-text-${i}" data-g="${i}" rows="7">${esc(g.text)}</textarea>` : ''}
         <button class="${g.done ? '' : 'primary'} wide" data-open="${i}">${ICON.mail} ${g.done ? 'Nochmal öffnen' : 'Mail öffnen'}</button>
       </div>`).join('')}
-    <button class="wide" id="s-fertig">Fertig – Scan vom Handy löschen</button>`;
+    <button class="primary wide" id="s-archiv">${ICON.check} Versendet – ins Archiv</button>
+    <button class="wide" id="s-spaeter">Später weitermachen</button>
+    <p class="hint small">„Später weitermachen“: Das Dokument bleibt unter Archiv → Angefangen.</p>`;
   },
   bind(root) {
     $$('textarea[data-g]', root).forEach((t) => t.addEventListener('input', () => { S.send.groups[+t.dataset.g].text = t.value; }));
     $$('[data-open]', root).forEach((b) => b.addEventListener('click', () => mailOeffnen(S.send.groups[+b.dataset.open])));
-    $('#s-fertig', root).onclick = () => {
-      if (S.send.groups.some((g) => !g.done) && !confirm('Es sind noch nicht alle Mails geöffnet worden. Trotzdem beenden und den Scan löschen?')) return;
-      neuesDokument();
-      resetTo('home');
-      toast('Scan gelöscht.');
-    };
+    $('#s-archiv', root).onclick = () => alsVersendet();
+    $('#s-spaeter', root).onclick = () => { const war = S.nurAnsicht; neuesDokument(); resetTo('home'); toast(war ? 'Bleibt unter Archiv → Versendet.' : 'Unter Archiv → Angefangen gespeichert.'); };
   },
 };
 
@@ -812,7 +962,7 @@ VIEWS.settings = {
     <button class="wide danger" id="st-reset">Vorgaben wiederherstellen</button>
     <p class="hint small">Setzt Bereiche und Erkennung auf die Vorgaben zurück. Deine Angaben und deine eingetragenen E-Mail-Adressen bleiben.</p>
     <p class="version">Version ${APP_VERSION} · Stand ${APP_STAND}</p>
-    <p class="note">Alles bleibt auf diesem Handy. Bilder und PDFs werden nicht gespeichert und nach „Fertig“ gelöscht.</p>`;
+    <p class="note">Alles bleibt auf diesem Handy. Angefangene und versendete Dokumente liegen nur hier im Archiv und lassen sich dort löschen.</p>`;
   },
   bind(root) {
     bindProfile(root);
@@ -988,6 +1138,7 @@ async function processPage(p, src) {
   p.thumb = Scan.thumb(c);
   Scan.free(c);
   S.pdf = null;
+  sichernBald();
 }
 
 async function addPdf(file) {
@@ -1008,6 +1159,7 @@ async function addPdf(file) {
     toast('Vorschau ging nicht – das PDF kann trotzdem verschickt werden.');
   }
   if (S.view === 'pages') render();
+  sichernBald();
 }
 
 /* ---------------- Zuschneide-Editor ---------------- */
@@ -1138,6 +1290,7 @@ function init() {
   setupEditor();
   history.replaceState({ v: S.view }, '');
   render();
+  zaehlen();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hatteAlteVersion = !!navigator.serviceWorker.controller;
     let neuGeladen = false;

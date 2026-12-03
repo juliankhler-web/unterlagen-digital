@@ -10,8 +10,9 @@ ohne Dokument (z. B. Maschinistenfortbildung, Teamleitersitzung).
 - Die App lädt nur ihre eigenen Dateien. Eine Sicherheitsregel in `index.html` verbietet
   Verbindungen zu fremden Adressen.
 - Im Code steht keine einzige E-Mail-Adresse. Jeder trägt die Empfänger bei der Einrichtung selbst ein.
-- Gespeichert wird nur die Einrichtung (Name, Nr., Direktion, Adressen, Bereiche).
-  Fotos und PDFs bleiben nur im Arbeitsspeicher und sind nach „Fertig“ weg.
+- Gespeichert wird auf dem Handy: die Einrichtung (Name, Nr., Direktion, Adressen, Bereiche)
+  und das Archiv (angefangene Dokumente mit Fotos, versendete als fertiges PDF).
+  Das Archiv liegt nur im Browser-Speicher des Handys und lässt sich dort einzeln oder komplett löschen.
 - Verschickt wird ausschließlich über das Mail-Programm des Kollegen.
 
 ## Veröffentlichen (einmalig)

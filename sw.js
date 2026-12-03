@@ -1,8 +1,8 @@
 // Offline-Speicher: Nach dem ersten Öffnen läuft die App ohne Internet.
 // Bei jeder Änderung an den Dateien die Versionsnummer erhöhen.
-const V = 'unterlagen-v1.9';
+const V = 'unterlagen-v2.0';
 const FILES = [
-  './', './index.html', './style.css', './app.js', './scan.js', './pdf.js', './erkennung.js', './manifest.webmanifest',
+  './', './index.html', './style.css', './app.js', './scan.js', './pdf.js', './erkennung.js', './archiv.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
   './vendor/tesseract/tesseract.min.js', './vendor/tesseract/worker.min.js',
   './vendor/tesseract/core/tesseract-core-simd-lstm.wasm.js', './vendor/tesseract/core/tesseract-core-lstm.wasm.js',
